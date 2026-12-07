@@ -1,23 +1,22 @@
-﻿workflows:
+workflows:
   ios-testflight:
     name: COSMOS Offsite 2027 - iOS to TestFlight
     instance_type: mac_mini_m2
     max_build_duration: 60
-    integrations:
-      app_store_connect: Codemagic        # name you give the App Store Connect API key in Codemagic
     environment:
       groups:
-        - cosmos_env                      # secure variables you create in Codemagic: VITE_TURSO_URL, VITE_TURSO_TOKEN, VITE_ADMIN_PASSWORD
+        # Secure variables you create in Codemagic (group name: cosmos_env):
+        #   VITE_TURSO_URL, VITE_TURSO_TOKEN, VITE_ADMIN_PASSWORD
+        #   APP_STORE_CONNECT_ISSUER_ID, APP_STORE_CONNECT_KEY_IDENTIFIER,
+        #   APP_STORE_CONNECT_PRIVATE_KEY (contents of the .p8 file), CERTIFICATE_PRIVATE_KEY
+        - cosmos_env
       node: 20
       xcode: latest
       vars:
         BUNDLE_ID: "com.kalinga.conquest"
         XCODE_PROJECT: "ios/App/App.xcodeproj"
         XCODE_SCHEME: "App"
-        APP_STORE_APPLE_ID: 6844118397      # replace with the numeric Apple ID of the app in App Store Connect
-      ios_signing:
-        distribution_type: app_store
-        bundle_identifier: com.kalinga.conquest
+        APP_STORE_APPLE_ID: 6844118397
     scripts:
       - name: Install web dependencies and build
         script: |
@@ -25,7 +24,16 @@
           npm run build
       - name: Copy web build into the iOS project
         script: npx cap sync ios
-      - name: Set up code signing
+      - name: Set up keychain
+        script: keychain initialize
+      - name: Fetch (or create) signing certificate and profile
+        script: |
+          app-store-connect fetch-signing-files "$BUNDLE_ID" \
+            --type IOS_APP_STORE \
+            --create
+      - name: Add certificates to keychain
+        script: keychain add-certificates
+      - name: Apply signing settings to the Xcode project
         script: xcode-project use-profiles
       - name: Set build number
         script: |
@@ -42,5 +50,7 @@
         recipients:
           - karrisindhuja26@gmail.com
       app_store_connect:
-        auth: integration
+        api_key: $APP_STORE_CONNECT_PRIVATE_KEY
+        key_id: $APP_STORE_CONNECT_KEY_IDENTIFIER
+        issuer_id: $APP_STORE_CONNECT_ISSUER_ID
         submit_to_testflight: true
