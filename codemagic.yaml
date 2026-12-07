@@ -1,0 +1,46 @@
+﻿workflows:
+  ios-testflight:
+    name: COSMOS Offsite 2027 - iOS to TestFlight
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    integrations:
+      app_store_connect: Codemagic        # name you give the App Store Connect API key in Codemagic
+    environment:
+      groups:
+        - cosmos_env                      # secure variables you create in Codemagic: VITE_TURSO_URL, VITE_TURSO_TOKEN, VITE_ADMIN_PASSWORD
+      node: 20
+      xcode: latest
+      vars:
+        BUNDLE_ID: "com.kalinga.conquest"
+        XCODE_PROJECT: "ios/App/App.xcodeproj"
+        XCODE_SCHEME: "App"
+        APP_STORE_APPLE_ID: 6844118397      # replace with the numeric Apple ID of the app in App Store Connect
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: com.kalinga.conquest
+    scripts:
+      - name: Install web dependencies and build
+        script: |
+          npm ci
+          npm run build
+      - name: Copy web build into the iOS project
+        script: npx cap sync ios
+      - name: Set up code signing
+        script: xcode-project use-profiles
+      - name: Set build number
+        script: |
+          LATEST=$(app-store-connect get-latest-app-store-build-number "$APP_STORE_APPLE_ID" || echo 0)
+          cd ios/App && agvtool new-version -all $(($LATEST + 1))
+      - name: Build the .ipa
+        script: |
+          xcode-project build-ipa --project "$XCODE_PROJECT" --scheme "$XCODE_SCHEME"
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+    publishing:
+      email:
+        recipients:
+          - karrisindhuja26@gmail.com
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: true
