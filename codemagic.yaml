@@ -10,7 +10,7 @@ workflows:
         #   APP_STORE_CONNECT_ISSUER_ID, APP_STORE_CONNECT_KEY_IDENTIFIER,
         #   APP_STORE_CONNECT_PRIVATE_KEY (contents of the .p8 file), CERTIFICATE_PRIVATE_KEY
         - cosmos_env
-      node: 20
+      node: 24
       xcode: latest
       vars:
         BUNDLE_ID: "com.kalinga.conquest"
