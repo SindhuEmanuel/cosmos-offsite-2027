@@ -38,8 +38,33 @@ workflows:
           echo "--- provisioning profiles"; ls -la "$HOME/Library/MobileDevice/Provisioning Profiles" || true
           echo "--- code signing identities"; security find-identity -v -p codesigning || true
           echo "--- Xcode projects"; find . -name "*.xcodeproj" -not -path "*/node_modules/*" || true
-      - name: Apply signing settings to the Xcode project
-        script: xcode-project use-profiles --project "$XCODE_PROJECT"
+      - name: Try Codemagic's signing helper (informational, may fail)
+        script: |
+          xcode-project use-profiles --project "$XCODE_PROJECT" --verbose || echo "use-profiles failed - applying signing settings manually in the next step"
+      - name: Apply signing settings manually (profile + team into the project)
+        script: |
+          set -e
+          PROFILE=$(ls "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles/"*.mobileprovision "$HOME/Library/MobileDevice/Provisioning Profiles/"*.mobileprovision 2>/dev/null | head -1)
+          echo "Using profile file: $PROFILE"
+          security cms -D -i "$PROFILE" > /tmp/profile.plist
+          PROFILE_NAME=$(/usr/libexec/PlistBuddy -c 'Print :Name' /tmp/profile.plist)
+          PROFILE_UUID=$(/usr/libexec/PlistBuddy -c 'Print :UUID' /tmp/profile.plist)
+          TEAM_ID=$(/usr/libexec/PlistBuddy -c 'Print :TeamIdentifier:0' /tmp/profile.plist)
+          echo "Profile name: $PROFILE_NAME | uuid: $PROFILE_UUID | team: $TEAM_ID"
+          mkdir -p "$HOME/Library/MobileDevice/Provisioning Profiles"
+          cp "$PROFILE" "$HOME/Library/MobileDevice/Provisioning Profiles/$PROFILE_UUID.mobileprovision"
+          PROFILE_NAME="$PROFILE_NAME" TEAM_ID="$TEAM_ID" python3 - <<'PY'
+          import os, re
+          p = os.environ.get('XCODE_PROJECT', 'ios/App/App.xcodeproj') + '/project.pbxproj'
+          s = open(p, encoding='utf-8').read()
+          NL = chr(10); IND = chr(9) * 4
+          rep = ('CODE_SIGN_STYLE = Manual;' + NL + IND + 'DEVELOPMENT_TEAM = %s;' + NL + IND + 'PROVISIONING_PROFILE_SPECIFIER = "%s";' + NL + IND + 'CODE_SIGN_IDENTITY = "Apple Distribution";') % (os.environ['TEAM_ID'], os.environ['PROFILE_NAME'])
+          n = s.count('CODE_SIGN_STYLE = Automatic;')
+          s = s.replace('CODE_SIGN_STYLE = Automatic;', rep)
+          open(p, 'w', encoding='utf-8').write(s)
+          print('patched %d target configuration(s)' % n)
+          PY
+          grep -nE "CODE_SIGN_STYLE|DEVELOPMENT_TEAM|PROVISIONING_PROFILE_SPECIFIER|CODE_SIGN_IDENTITY" "$XCODE_PROJECT/project.pbxproj"
       - name: Set build number
         script: |
           LATEST=$(app-store-connect get-latest-app-store-build-number "$APP_STORE_APPLE_ID" || echo 0)
