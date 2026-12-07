@@ -33,8 +33,13 @@ workflows:
             --create
       - name: Add certificates to keychain
         script: keychain add-certificates
+      - name: Show available signing files (diagnostic)
+        script: |
+          echo "--- provisioning profiles"; ls -la "$HOME/Library/MobileDevice/Provisioning Profiles" || true
+          echo "--- code signing identities"; security find-identity -v -p codesigning || true
+          echo "--- Xcode projects"; find . -name "*.xcodeproj" -not -path "*/node_modules/*" || true
       - name: Apply signing settings to the Xcode project
-        script: xcode-project use-profiles
+        script: xcode-project use-profiles --project "$XCODE_PROJECT"
       - name: Set build number
         script: |
           LATEST=$(app-store-connect get-latest-app-store-build-number "$APP_STORE_APPLE_ID" || echo 0)
