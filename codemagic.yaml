@@ -1,4 +1,4 @@
-﻿workflows:
+workflows:
   ios-testflight:
     name: COSMOS Offsite 2027 - iOS to TestFlight
     instance_type: mac_mini_m2
