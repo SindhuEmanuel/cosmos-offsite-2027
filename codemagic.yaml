@@ -85,8 +85,14 @@ workflows:
           cat "$HOME/export_options.plist"
       - name: Set build number
         script: |
-          LATEST=$(app-store-connect get-latest-app-store-build-number "$APP_STORE_APPLE_ID" || echo 0)
-          cd ios/App && agvtool new-version -all $(($LATEST + 1))
+          # TestFlight-only builds are not counted by get-latest-app-store-build-number, so ask for the TestFlight one
+          LATEST=$(app-store-connect get-latest-testflight-build-number "$APP_STORE_APPLE_ID" 2>/dev/null | tail -1 | tr -dc "0-9")
+          LATEST=${LATEST:-0}
+          NEXT=$((LATEST + 1))
+          # Codemagic build counter only ever goes up, so never go below it
+          if [ "${BUILD_NUMBER:-0}" -gt "$NEXT" ]; then NEXT=$BUILD_NUMBER; fi
+          echo "Latest TestFlight build: $LATEST | Codemagic build: ${BUILD_NUMBER:-n/a} | using build number: $NEXT"
+          cd ios/App && agvtool new-version -all "$NEXT"
       - name: Build the .ipa
         script: |
           xcode-project build-ipa --project "$XCODE_PROJECT" --scheme "$XCODE_SCHEME"
